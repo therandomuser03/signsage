@@ -55,8 +55,8 @@ Status words are defined in §11. "Gate" is what must be true before the claim c
 | Camera → MediaPipe → landmarks → WebSocket | Implemented | Contract tests; real-camera session still to be verified on target hardware |
 | Static alphabet classifier (A–Z) | Verified | 87.1% held-out accuracy, macro-F1 0.849; weak classes W, Z, S |
 | Isolated word recognition `word_v3` | Experimental | 9 words, one signer; below promotion bar |
-| Full-vocabulary recognition (FDMSE-ISL) | Experimental | Offline baseline trained: 82.1% top-1 / 95.1% top-5 on 8 unseen signers (studio video). Not integrated into the live app; webcam accuracy unmeasured; promotion gates still open |
-| Fingerspelling fallback | Planned | FDMSE-ISL has all 26 letters but they average only 64% recall as words-among-2,002; restrict output to the 26 letters in spelling mode and measure, or train a letter-only model (see §9) |
+| Full-vocabulary recognition (FDMSE-ISL) | Experimental | Offline, 8 unseen signers, studio video: `aug_v1` (landmark-augmented) 88.0% top-1 / 97.9% top-5; `baseline_v1` 82.1% / 95.1%. Not integrated into the live app; live-condition re-test of `aug_v1` and webcam accuracy pending; promotion gates still open |
+| Fingerspelling fallback | Planned (feasible) | FDMSE-ISL has all 26 letters; answering among the letters only gives 88.9% top-1 (`baseline_v1`, 208 clean test clips; weakest M, J, T), versus 64% among all words; to be re-measured on `aug_v1` and on webcam input (see §9) |
 | Sentence composition | Implemented | Rules, then constrained LLM; every signed word appears exactly once and no content word can be invented |
 | English → gloss | Implemented | Deterministic lookup (14 IDs) plus optional LLM mapper, vocabulary-filtered |
 | Gloss → 3D avatar motion | Experimental | 3 recorded-data clips, 4 hand-authored approximations, others show "No clip yet"; not validated by a signer |
@@ -133,7 +133,7 @@ Order matters; each step has a gate.
 |---|---|---|
 | **Now** | ~~Run the resumable FDMSE-ISL landmark extraction over all 2,002 words~~ (done Nov 2026: 40,033 videos, 0 failed); check face-detection quality; train and evaluate | Official split respected; counts of used videos reported |
 | | ~~Evaluate on the signer-independent test split, then retrain on all signers for the deployment model~~ (done: 82.1% top-1) | Test metric reported from the first run only |
-| | Bundle exported and threshold calibrated on validation (done); backend adapter written and tested (wiring into the route pending); live-like stress test (notebook 03); live-webcam calibration when footage exists | §7 |
+| | Bundle exported and threshold calibrated on validation (done); backend adapter written and tested (wiring into the route pending); live-like stress test (done: robust hand handling recovers most missed-hand loss); retrained on landmark-augmented clips (notebook 04, done: clean test 88.0%), re-score with notebook 03 (pending); live-webcam calibration when footage exists | §7 |
 | | Text → Sign: fix hand-motion quality; widen vocabulary using recorded data | Signer review before any "validated" label |
 | **Next** | Fingerspelling fallback: FDMSE-ISL has all 26 letters (mean recall 64.4% among all 2,002 classes, confused with words such as "Add" and "November"); evaluate a letters-only output, compare with the A–Z image classifier (87.1%) | Held-out letter accuracy reported |
 | | Check that landmarks produced in the browser match those used in training (extractor parity, including the pose-derived face points and the video aspect ratio of `sign_features_v4`) | Numeric comparison on the same clips |
