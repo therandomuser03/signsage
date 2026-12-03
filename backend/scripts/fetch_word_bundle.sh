@@ -16,7 +16,7 @@
 # Only dependency is python3 stdlib (urllib/zipfile/hashlib).
 set -euo pipefail
 
-DEST="${SIGNSAGE_WORD_MODEL_DIR:-/srv/word_model}"
+DEST="${SIGNSAGE_WORD_MODEL_DIR:-/tmp/word_model}"
 
 required_present() {
   [ -f "$DEST/preprocessing.json" ] \
