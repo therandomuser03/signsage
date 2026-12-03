@@ -13,6 +13,7 @@ gaps <= 5 frames interpolated; resampled to 60 frames after filling.
 from __future__ import annotations
 
 import json
+import logging
 import math
 import time
 from dataclasses import dataclass, field
@@ -30,6 +31,8 @@ from app.ml.preprocessing.sign_features_v3 import (
     extract_features as _extract_features,
 )
 
+logger = logging.getLogger(__name__)
+
 
 def resolve_word_model_dir(settings) -> str:
     """Resolve the word model directory.
@@ -46,7 +49,15 @@ def resolve_word_model_dir(settings) -> str:
     d = settings.word_model_dir or "models/word_v3"
     p = Path(d)
     if p.is_absolute():
-        return str(p)
+        if p.is_dir():
+            return str(p)
+        # Absolute path doesn't exist (e.g. a Docker container path used
+        # locally). Fall through to staged candidates instead of returning
+        # a non-existent path that fails on first model load.
+        logger.warning(
+            "WORD_MODE: SIGNSAGE_WORD_MODEL_DIR=%s does not exist; "
+            "falling back to staged candidates", d
+        )
     backend_root = Path(__file__).resolve().parents[2]  # .../backend (contains app/) (app/ml/ -> app/ -> backend/)
     repo_root = backend_root.parent  # repository root
     candidates = [
