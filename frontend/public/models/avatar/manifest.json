@@ -10,6 +10,17 @@
     "needsReview": false,
     "durationSeconds": 2.96
   },
+  "HI": {
+    "id": "HI",
+    "label": "Hi",
+    "animationUrl": null,
+    "clip": null,
+    "source": null,
+    "authored": false,
+    "samplesUsed": 0,
+    "needsReview": true,
+    "noClipReason": "no clip yet — no animation recorded"
+  },
   "THANK_YOU": {
     "id": "THANK_YOU",
     "label": "Thank you",
@@ -152,5 +163,27 @@
     "samplesUsed": 0,
     "needsReview": true,
     "durationSeconds": 2.133
+  },
+  "WHO": {
+    "id": "WHO",
+    "label": "Who",
+    "animationUrl": null,
+    "clip": null,
+    "source": null,
+    "authored": false,
+    "samplesUsed": 0,
+    "needsReview": true,
+    "noClipReason": "no clip yet — no animation recorded"
+  },
+  "ARE": {
+    "id": "ARE",
+    "label": "Are",
+    "animationUrl": null,
+    "clip": null,
+    "source": null,
+    "authored": false,
+    "samplesUsed": 0,
+    "needsReview": true,
+    "noClipReason": "no clip yet — no animation recorded"
   }
 }

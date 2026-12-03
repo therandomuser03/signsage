@@ -2,6 +2,7 @@
   "_comment": "Single source of truth for the avatar sign vocabulary. Must equal the keys of frontend/public/models/avatar/manifest.json (enforced by tests/contract).",
   "gloss_ids": [
     "HELLO",
+    "HI",
     "THANK_YOU",
     "SORRY",
     "PLEASE",
@@ -14,6 +15,8 @@
     "YOU",
     "ME",
     "WHERE",
-    "HOW"
+    "HOW",
+    "WHO",
+    "ARE"
   ]
 }
