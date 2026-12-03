@@ -53,7 +53,6 @@ import {
 } from "./autoSegmenter";
 import {
   defaultInterpreterTab,
-  splitWordVocab,
   wordDisabledDetail,
   wordVocabSummary,
   type InterpreterTab,
