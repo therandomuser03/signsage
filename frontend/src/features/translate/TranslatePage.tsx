@@ -236,8 +236,6 @@ export default function TranslatePage() {
   // Hidden entirely unless the env var is exactly "true".
   const captureEnabled = config.captureMode === "true";
   const wordVocab = capabilities?.word_recognition_vocabulary ?? [];
-  // Rest (no-sign) class is excluded — displayed separately from the words.
-  const wordVocabWords = splitWordVocab(capabilities?.word_recognition_vocabulary).words;
   const [tab, setTab] = useState<InterpreterTab | null>(null);
   // Null until the user picks a tab: derive the default from capabilities.
   const activeTab = tab ?? defaultInterpreterTab(capabilities);
@@ -1646,16 +1644,7 @@ export default function TranslatePage() {
                         {capabilities?.word_recognition_label}
                       </span>
                     </div>
-                    {wordVocabWords.length > 0 && (
-                      <div className="mt-2 flex flex-wrap gap-1.5">
-                        {wordVocabWords.map((w) => (
-                          <Badge key={w} variant="secondary" className="font-normal">
-                            {w}
-                          </Badge>
-                        ))}
-                      </div>
-                    )}
-                    <p className="mt-1 text-[10px] text-foreground/45">
+                    <p className="mt-2 text-[10px] text-foreground/45">
                       {wordVocabSummary(capabilities?.word_recognition_vocabulary)}
                     </p>
                   </div>

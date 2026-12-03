@@ -222,6 +222,46 @@ export const PROCEDURAL_SIGNS: Record<string, SignMotion> = {
       { at: 1, pose: {} },
     ],
   },
+  // Right hand raised then folded in: greeting.
+  HI: {
+    durationMs: 1200,
+    keys: [
+      { at: 0, pose: {} },
+      { at: 0.4, pose: { shoulderR: [-1.6, 0, -0.2], elbowR: -0.5 } },
+      { at: 0.7, pose: { shoulderR: [-0.8, 0, -0.2], elbowR: -1.6, head: [0.1, 0, 0] } },
+      { at: 1, pose: {} },
+    ],
+  },
+  // Shrug: both shoulders up, palms out: who/which person.
+  WHO: {
+    durationMs: 1400,
+    keys: [
+      { at: 0, pose: {} },
+      {
+        at: 0.5,
+        pose: {
+          shoulderL: [-0.6, 0, 0.8], shoulderR: [-0.6, 0, -0.8],
+          elbowL: -1.3, elbowR: -1.3, head: [0.1, 0.2, 0.2],
+        },
+      },
+      { at: 1, pose: {} },
+    ],
+  },
+  // Palms open slightly forward: question/uncertainty.
+  ARE: {
+    durationMs: 1200,
+    keys: [
+      { at: 0, pose: {} },
+      {
+        at: 0.5,
+        pose: {
+          shoulderL: [-0.8, 0, 0.6], shoulderR: [-0.8, 0, -0.6],
+          elbowL: -0.9, elbowR: -0.9, head: [0.1, 0, 0],
+        },
+      },
+      { at: 1, pose: {} },
+    ],
+  },
 };
 
 export function motionFor(glossId: string): SignMotion {
