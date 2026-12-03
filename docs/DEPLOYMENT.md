@@ -74,6 +74,21 @@ Do not overwrite a bundle in place: start-up skips the download when the configu
 
 Isolated-word and image models use their own bundle directories (see §2) and follow the same rules: private store, pinned revision, checksum.
 
+### Word-recognition bundle (FDMSE-ISL)
+
+The word model is **not** baked into the Docker image (the baked-in `backend/word_model/` is the old 8-word pilot only). To serve the trained FDMSE-ISL word model (notebooks 02/04 export) on Render:
+
+1. **Export the bundle** from the training run (notebook 04 `aug_v1/export` or notebook 02 `baseline_v1/export`) — it contains `model.pt`, `model_config.json`, `preprocessing.json`, `labels.json`, `metrics.json`.
+2. **Zip it** at the ZIP root (no enclosing folder) and upload to a private Hugging Face Model repo. Pin the commit SHA.
+3. **Set in the Render dashboard:**
+   - `SIGNSAGE_WORD_BUNDLE_URL` — pinned `resolve/COMMIT_SHA/bundle.zip?download=true` URL
+   - `SIGNSAGE_WORD_BUNDLE_SHA256` — SHA-256 of the zip
+   - `SIGNSAGE_WORD_MODEL_DIR` — where to extract on disk (default `/srv/word_model`)
+   - `SIGNSAGE_HF_TOKEN` — if the HF repo is private
+4. **Deploy.** `startCommand` now runs `scripts/fetch_word_bundle.sh` before the server starts. With no URL the server still starts and `/api/v1/capabilities` reports `word_recognition_enabled:false`.
+
+Do not overwrite a bundle in place: start-up skips the download when the configured directory already looks complete. Roll back by restoring the previous three values.
+
 ## 4. Verifying a deployment
 
 ```bash

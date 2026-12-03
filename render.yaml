@@ -13,8 +13,8 @@ services:
     dockerfilePath: ./backend/Dockerfile
     dockerContext: ./backend
     healthCheckPath: /api/v1/health
-    # Fetch the model bundle, then serve. $PORT is injected by Render.
-    startCommand: bash scripts/fetch_bundle.sh && exec uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    # Fetch model bundles, then serve. $PORT is injected by Render.
+    startCommand: bash scripts/fetch_bundle.sh && bash scripts/fetch_word_bundle.sh && exec uvicorn app.main:app --host 0.0.0.0 --port $PORT
     disk:
       name: signsage-models
       mountPath: /models
@@ -47,6 +47,17 @@ services:
         sync: false
       # Required only when SIGNSAGE_BUNDLE_URL points to a private HF Hub repo.
       - key: SIGNSAGE_HF_TOKEN
+        sync: false
+      # Word-recognition bundle download (set in dashboard; enables /translation/word).
+      # Upload the FDMSE-ISL word-model export (model.pt, model_config.json,
+      # preprocessing.json, labels.json, metrics.json) as a zip to a private
+      # Hugging Face repo and pin the commit SHA.
+      - key: SIGNSAGE_WORD_BUNDLE_URL
+        sync: false
+      - key: SIGNSAGE_WORD_BUNDLE_SHA256
+        sync: false
+      # Overrides where the downloaded bundle lives on disk (default /srv/word_model).
+      - key: SIGNSAGE_WORD_MODEL_DIR
         sync: false
       # Optional: Supabase (auth/history), Groq/Ollama (avatar gloss, TTS).
       - key: SIGNSAGE_SUPABASE_URL
