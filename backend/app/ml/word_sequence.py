@@ -75,13 +75,14 @@ class WordSequencePipeline:
         return float(self._word.confidence_threshold)
 
     def _window_preds(
-        self, arr: np.ndarray,
+        self, arr: np.ndarray, aspect: Optional[float] = None,
     ) -> list[Optional[tuple[str, float]]]:
         """Classify each window; None = rest / uncertain."""
         threshold = max(float(self.min_confidence), float(self._word.confidence_threshold))
+        use_aspect = aspect is not None and getattr(self._word, "supports_aspect", False)
 
         def predict(seg: np.ndarray) -> Optional[tuple[str, float]]:
-            result = self._word.classify(seg)
+            result = self._word.classify(seg, aspect=aspect) if use_aspect else self._word.classify(seg)
             if result.status != "ok":
                 return None
             if result.label == "rest" or result.label not in self._word.labels:
@@ -175,6 +176,7 @@ class WordSequencePipeline:
         landmarks_xyz: np.ndarray,
         min_motion: Optional[float] = None,
         min_confidence: Optional[float] = None,
+        aspect: Optional[float] = None,
     ) -> TranscriptionResult:
         arr = np.asarray(landmarks_xyz, dtype=np.float32)
         if arr.ndim != 3 or arr.shape[1:] != (543, 3):
@@ -190,7 +192,7 @@ class WordSequencePipeline:
             self.last_signs = []
             return TranscriptionResult("", False, "insufficient_motion", motion, 0.0)
 
-        preds = self._window_preds(arr)
+        preds = self._window_preds(arr, aspect=aspect)
         preds = self._majority_vote(preds)
         runs = self._sequence_with_conf(preds)
         runs = self._prune_singletons(runs)

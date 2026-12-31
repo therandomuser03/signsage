@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import time
 from datetime import datetime
 from pathlib import Path
@@ -38,6 +39,7 @@ from app.core.ratelimit import rate_limit_dependency
 from app.core.security import AuthenticatedUser
 from app.domain.translation.entities import Direction, NewHistorySentence, ResultType
 from app.ml.device import resolve_torch_device
+from app.ml.fdmse_word_adapter import FDMSEWordAdapter
 from app.ml.word_classifier_adapter import WordClassifierAdapter, WordClassificationResult, resolve_word_model_dir
 from app.ml.word_sequence import WordSequencePipeline
 from app.services.gloss_composer import compose_words
@@ -94,6 +96,17 @@ class WordModeDisabledError(SignSageError):
     status_code = status.HTTP_503_SERVICE_UNAVAILABLE
 
 
+class SentenceModeUnavailableError(SignSageError):
+    code = "SENTENCE_MODE_UNAVAILABLE"
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+
+
+# A /word or /compose response lists the vocabulary in error messages only
+# when it is small; the FDMSE model has 2,002 labels and dumping them all
+# into a 422 is useless.
+_MAX_VOCAB_IN_MESSAGE = 50
+
+
 def _warmup_golden_inference(adapter: WordClassifierAdapter, model_dir: str) -> None:
     """Run one dummy inference on the golden test vector so the model is warm.
 
@@ -132,6 +145,13 @@ def load_word_adapter_at_startup(settings: Settings) -> None:
         _word_adapter_dir = model_dir
         warm_ms = (time.perf_counter() - t0) * 1000
         logger.info(
+            "WORD_MODE: loaded %s model_version=%s labels=%d threshold=%.3f",
+            type(_word_adapter).__name__,
+            getattr(_word_adapter, "model_version", "?"),
+            len(_word_adapter.labels),
+            _word_adapter.confidence_threshold,
+        )
+        logger.info(
             "WORD_MODE: word model warmed at startup in %.1f ms (dir=%s; golden "
             "inference included) -- first real request should not pay the load cost",
             warm_ms,
@@ -167,6 +187,30 @@ def _reset_word_adapter() -> None:
     _word_adapter = None
     _word_adapter_loaded = False
     _word_adapter_dir = None
+
+
+def _payload_aspect(payload: dict) -> Optional[float]:
+    """Video aspect (width/height) measured by the client, or None.
+
+    The frontend sends video_width/video_height (the camera's real size);
+    the FDMSE adapter uses the ratio for isotropic features. Missing or
+    invalid values fall back to the adapter's assumed aspect — never an
+    error, so older clients keep working.
+    """
+    w = payload.get("video_width")
+    h = payload.get("video_height")
+    if isinstance(w, bool) or isinstance(h, bool):
+        return None
+    if (
+        isinstance(w, (int, float))
+        and isinstance(h, (int, float))
+        and math.isfinite(w)
+        and math.isfinite(h)
+        and w > 0
+        and h > 0
+    ):
+        return float(w) / float(h)
+    return None
 
 
 def _extract_landmarks(payload: dict) -> np.ndarray:
@@ -223,7 +267,7 @@ async def word_recognition(
     t_parse_ms = (time.perf_counter() - t_parse_start) * 1000
 
     n_frames = int(landmarks.shape[0])
-    payload_size_bytes = len(json.dumps(payload))
+    payload_size_bytes = len(json.dumps(payload)) if settings.word_debug else 0
     left_present = float(np.any(landmarks[:, 501:522, :] != 0.0, axis=(1, 2)).mean())
     right_present = float(np.any(landmarks[:, 522:543, :] != 0.0, axis=(1, 2)).mean())
 
@@ -254,7 +298,11 @@ async def word_recognition(
         else:
             save_capture = True
 
-    result = adapter.classify(landmarks)
+    aspect = _payload_aspect(payload)
+    if aspect is not None and getattr(adapter, "supports_aspect", False):
+        result = adapter.classify(landmarks, aspect=aspect)
+    else:
+        result = adapter.classify(landmarks)
     t_total_ms = (time.perf_counter() - t0_total) * 1000
 
     if save_capture:
@@ -306,6 +354,7 @@ async def word_recognition(
             "threshold": adapter.confidence_threshold,
             "model_version": adapter.model_version,
             "status": "no_hands",
+            "reason": "no_hands",
         }
 
     if result.status != "ok":
@@ -314,8 +363,20 @@ async def word_recognition(
             detail={"code": "INFERENCE_ERROR", "message": "word classification failed"},
         )
 
-    accepted = bool(result.label is not None and result.label != "rest" and result.confidence >= adapter.confidence_threshold)
-    return {
+    # Gate order: rest class -> confidence threshold -> motion floor (FDMSE only;
+    # the legacy adapter has no is_moving, so moving stays True there).
+    is_moving = getattr(adapter, "is_moving", None)
+    moving = True if is_moving is None else bool(is_moving(result))
+    if result.label is None or result.label == "rest":
+        reason = "rest"
+    elif result.confidence < adapter.confidence_threshold:
+        reason = "low_confidence"
+    elif not moving:
+        reason = "static_pose"
+    else:
+        reason = "ok"
+    accepted = reason == "ok"
+    response = {
         "word": result.label if accepted else None,
         "confidence": result.confidence,
         "accepted": accepted,
@@ -323,7 +384,14 @@ async def word_recognition(
         "threshold": adapter.confidence_threshold,
         "model_version": adapter.model_version,
         "status": "ok",
+        "reason": reason,
     }
+    if isinstance(adapter, FDMSEWordAdapter):
+        # "assumed" means the client did not send its video size (accuracy risk).
+        response["aspect_source"] = getattr(result, "aspect_source", None)
+        response["aspect_used"] = getattr(result, "aspect_used", None)
+        response["frames_with_hand"] = result.frames_with_hand
+    return response
 
 
 @router.post("/sentence", dependencies=[Depends(rate_limit_dependency("word"))])
@@ -358,13 +426,21 @@ async def sentence_recognition(
             detail={"code": "INVALID_MESSAGE", "message": "too many frames; max 400"},
         )
     adapter = _get_word_adapter(settings)
+    if isinstance(adapter, FDMSEWordAdapter):
+        # The sliding-window pipeline and its "rest" class were built for the
+        # 8-word model; the FDMSE model was trained on fixed 3 s single-sign
+        # clips, not continuous signing. Refuse rather than guess.
+        raise SentenceModeUnavailableError(
+            "Continuous sentence recognition is not validated for the FDMSE-ISL word model. "
+            "Use /translation/word for isolated signs."
+        )
 
     pipeline = WordSequencePipeline(
         adapter,
         min_motion=settings.min_motion_energy,
         min_confidence=settings.min_confidence,
     )
-    result = pipeline.transcribe(landmarks)
+    result = pipeline.transcribe(landmarks, aspect=_payload_aspect(payload))
     signs = pipeline.last_signs
 
     vocab = set(adapter.labels)
@@ -437,7 +513,8 @@ async def compose_sentence(
             status_code=422,
             detail={
                 "code": "INVALID_MESSAGE",
-                "message": f"unknown words: {sorted(set(invalid))}; vocabulary: {sorted(vocab)}",
+                "message": f"unknown words: {sorted(set(invalid))}"
+                + (f"; vocabulary: {sorted(vocab)}" if len(vocab) <= _MAX_VOCAB_IN_MESSAGE else ""),
             },
         )
 

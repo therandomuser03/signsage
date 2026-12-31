@@ -7,6 +7,7 @@ for real.
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -14,7 +15,7 @@ import pytest
 
 BUNDLE_DIR = os.environ.get(
     "SIGNSAGE_WORD_MODEL_DIR",
-    "/mnt/Drive-D/Codes/signsage/models/word_v3",
+    str(Path(__file__).resolve().parents[3] / "models" / "word_v3"),
 )
 
 

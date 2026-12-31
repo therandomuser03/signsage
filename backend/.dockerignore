@@ -4,6 +4,12 @@ models
 .env.*
 !.env.example
 __pycache__
+**/__pycache__
 *.pyc
 .pytest_cache
 .venv
+*.egg-info
+data/isl/videos
+captures_labeled
+captures_replay
+debug_captures

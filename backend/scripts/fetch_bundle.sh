@@ -8,14 +8,14 @@
 #   checkpoint/, tokenizer/, landmark_contract.json, sign_to_text_deployment.json
 # (see app/infrastructure/storage/model_storage.py).
 #
-# Behaviour:
-#   - bundle already complete on disk (persistent Render disk) -> skip download.
-#   - SIGNSAGE_BUNDLE_URL unset -> warn and exit 0. The server still starts;
-#     /api/v1/health reports model_bundle_found=false and translation
-#     endpoints refuse with MODEL_UNAVAILABLE. Never fake readiness.
-#   - checksum mismatch / missing entries -> fail loudly (non-zero exit) so
-#     the deploy visibly fails instead of serving a corrupt model.
-#
+# Behaviour (startup policy — this bundle is OPTIONAL at startup: the
+# sentence model is promotion-gated (SIGNSAGE_MODEL_PROMOTED=false) and
+# /api/v1/health honestly reports model_bundle_found=false when absent):
+#   - bundle already complete on disk -> skip download.
+#   - SIGNSAGE_BUNDLE_URL unset -> warn and exit 0.
+#   - download / checksum / archive failure -> ERROR log, reject the
+#     bundle (nothing partially extracted is installed), exit 0 so the
+#     server still starts. Never fake readiness.
 # Only dependency is python3 stdlib (urllib/zipfile/hashlib).
 set -euo pipefail
 
@@ -40,10 +40,16 @@ if [ -z "${SIGNSAGE_BUNDLE_URL:-}" ]; then
   exit 0
 fi
 
-mkdir -p "$DEST"
+if ! mkdir -p "$DEST" 2>/dev/null; then
+  echo "[MODEL] ERROR: cannot create destination directory $DEST (check SIGNSAGE_MODEL_BUNDLE_DIR; on Render use a writable path such as /tmp/signsage_deployment_bundle)." >&2
+  echo "[MODEL] Server will still start; /api/v1/health will report model_bundle_found=false." >&2
+  exit 0
+fi
+
 python3 - "$DEST" <<'EOF'
 import hashlib
 import os
+import shutil
 import sys
 from urllib.parse import urlparse
 import urllib.error
@@ -53,27 +59,28 @@ import zipfile
 dest = sys.argv[1]
 url = os.environ["SIGNSAGE_BUNDLE_URL"]
 expected_sha = os.environ.get("SIGNSAGE_BUNDLE_SHA256", "").strip().lower()
-# Hugging Face token for private repositories: SIGNSAGE_HF_TOKEN takes
-# precedence, HF_TOKEN is the fallback. Never logged or printed.
 token = os.environ.get("SIGNSAGE_HF_TOKEN") or os.environ.get("HF_TOKEN", "")
 tmp = os.path.join(dest, "bundle.download")
+staging = dest + ".staging"
 
 
-def download_failed(message):
-    # Clean up any partial download so a later retry starts fresh.
-    try:
-        if os.path.exists(tmp):
-            os.remove(tmp)
-    except OSError:
-        pass
-    raise SystemExit(f"[MODEL] {message}")
+def fail(message):
+    # Reject the bundle: remove partial download/staging, never install
+    # anything unverified. Startup continues (see header policy).
+    for path in (tmp, staging):
+        try:
+            if os.path.isdir(path):
+                shutil.rmtree(path, ignore_errors=True)
+            elif os.path.exists(path):
+                os.remove(path)
+        except OSError:
+            pass
+    print(f"[MODEL] ERROR: {message}", file=sys.stderr, flush=True)
+    print("[MODEL] Word bundle NOT installed; continuing startup without it.", file=sys.stderr, flush=True)
+    sys.exit(0)
 
 
-print(f"[MODEL] downloading bundle ...", flush=True)
-# shortcut: 5-minute timeout; upgrade to a streaming download with progress
-# reporting if bundles grow larger.
-# Only attach credentials to the intended Hugging Face host over HTTPS.
-# Credentials are never forwarded across a redirect to another host.
+print("[MODEL] downloading bundle ...", flush=True)
 parsed_url = urlparse(url)
 send_token = bool(token) and parsed_url.scheme == "https" and (
     parsed_url.hostname is not None
@@ -85,13 +92,6 @@ if send_token:
 
 
 class _NoCredentialCrossHostRedirect(urllib.request.HTTPRedirectHandler):
-    """Strip Authorization on redirects that change the hostname.
-
-    Prevents credentials (e.g. a Hugging Face bearer token) from being
-    forwarded to a CDN or any other redirect target, even one whose name
-    looks related to Hugging Face.
-    """
-
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         new_request = super().redirect_request(req, fp, code, msg, headers, newurl)
         if new_request is None:
@@ -117,14 +117,28 @@ try:
                     break
                 out_file.write(chunk)
 except urllib.error.HTTPError as exc:
-    if exc.code in (401, 403) and not token:
-        download_failed(
-            f"authentication required for private bundle repository ({exc.code}) "
-            f"but no HF token was configured. Set SIGNSAGE_HF_TOKEN (or HF_TOKEN)."
+    if exc.code == 404:
+        fail(
+            "bundle download failed (404 Not Found). Check, in order: "
+            "1) SIGNSAGE_BUNDLE_URL is a pinned "
+            "https://huggingface.co/<owner>/<repo>/resolve/<commit-sha>/<exact-filename> URL; "
+            "2) that commit and filename exist in the repository; "
+            "3) if the repository is private, SIGNSAGE_HF_TOKEN is set on Render and its account can read the repo "
+            "(Hugging Face returns 404 for private repos when unauthenticated)."
         )
-    download_failed(f"bundle download failed ({exc.code}): {exc.reason}")
+    if exc.code in (401, 403):
+        if not token:
+            fail(
+                f"authentication required for private bundle repository ({exc.code}) "
+                "but no HF token was configured. Set SIGNSAGE_HF_TOKEN (or HF_TOKEN) on Render."
+            )
+        fail(
+            f"authentication failed for private bundle repository ({exc.code}). "
+            "Check that SIGNSAGE_HF_TOKEN is a valid token whose account can read the repository."
+        )
+    fail(f"bundle download failed ({exc.code}): {exc.reason}")
 except (urllib.error.URLError, OSError) as exc:
-    download_failed(f"bundle download failed: {exc}")
+    fail(f"bundle download failed: {exc}")
 
 if expected_sha:
     digest = hashlib.sha256()
@@ -132,24 +146,38 @@ if expected_sha:
         for chunk in iter(lambda: f.read(1 << 20), b""):
             digest.update(chunk)
     if digest.hexdigest() != expected_sha:
-        os.remove(tmp)
-        raise SystemExit(
-            f"[MODEL] checksum mismatch for downloaded bundle "
-            f"(got {digest.hexdigest()}, want {expected_sha})"
+        fail(
+            f"checksum mismatch for downloaded bundle (got {digest.hexdigest()}, want {expected_sha}); "
+            "refusing to install. Re-upload the bundle or update SIGNSAGE_BUNDLE_SHA256 to the uploaded file's SHA-256."
         )
     print("[MODEL] checksum OK.", flush=True)
 
 if not zipfile.is_zipfile(tmp):
-    os.remove(tmp)
-    raise SystemExit("[MODEL] downloaded bundle is not a zip archive; refusing to extract.")
+    fail("downloaded bundle is not a zip archive; refusing to extract.")
 
-with zipfile.ZipFile(tmp) as zf:
-    zf.extractall(dest)
+# Extract to staging and verify BEFORE installing anything into dest.
+if os.path.isdir(staging):
+    shutil.rmtree(staging, ignore_errors=True)
+os.makedirs(staging)
+try:
+    with zipfile.ZipFile(tmp) as zf:
+        zf.extractall(staging)
+except Exception as exc:  # BadZipFile, RuntimeError (encrypted), OSError
+    fail(f"bundle extraction failed: {exc}")
 os.remove(tmp)
 
 required = ["sign_to_text_deployment.json", "landmark_contract.json", "checkpoint", "tokenizer"]
-missing = [n for n in required if not os.path.exists(os.path.join(dest, n))]
+missing = [n for n in required if not os.path.exists(os.path.join(staging, n))]
 if missing:
-    raise SystemExit(f"[MODEL] bundle extracted but missing required entries: {missing}")
+    fail(f"bundle extracted but missing required entries: {missing}; refusing to install.")
+
+for name in os.listdir(staging):
+    target = os.path.join(dest, name)
+    if os.path.isdir(target):
+        shutil.rmtree(target, ignore_errors=True)
+    elif os.path.exists(target):
+        os.remove(target)
+    os.rename(os.path.join(staging, name), target)
+shutil.rmtree(staging, ignore_errors=True)
 print(f"[MODEL] bundle ready at {dest}.", flush=True)
 EOF

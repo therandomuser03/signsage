@@ -39,12 +39,13 @@ Thumbs.db
 graphify-out/
 
 # Cleanup quarantine and archive backups (previous workspace backups; not tracked)
+# Anchored to the repository root so research/archive/ stays trackable.
 _cleanup_quarantine/
-archive/
+/archive/
 
 # Backend
 backend/.venv/
-backend/pyproject.toml.lock* 2>/dev/null || true
+backend/pyproject.toml.lock*
 backend/backend.egg-info/
 
 # Model checkpoints (large binaries not tracked)
@@ -72,8 +73,6 @@ frontend/.next/
 *.onnx.json
 /srv/voices/
 
-# TOON/cache
-graphify-out/
 # Large local SignSage training artifacts
 /research/image_classification/artifacts/words/train.npz
 /research/image_classification/artifacts/alphabet/train.npz

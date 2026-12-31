@@ -17,13 +17,15 @@ All CPU-only, deterministic, no network, no GPU.
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 
 import numpy as np
 import torch
 from torch.utils.data import DataLoader
 
-sys.path.insert(0, "/mnt/D/Codes/signsage/backend")
-sys.path.insert(0, "/mnt/D/Codes/signsage/research/experiments")
+_ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(_ROOT / "backend"))
+sys.path.insert(0, str(_ROOT / "research" / "experiments"))
 
 from app.ml.models.sign_to_text import SignTransformer, causal_mask, padding_mask
 from train_sign_to_text import (

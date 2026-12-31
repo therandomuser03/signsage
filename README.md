@@ -61,13 +61,36 @@ signsage/
 ├── frontend/     React + Vite app (camera capture, WebSocket client, avatar)
 ├── backend/      FastAPI inference server (adapters, routes, auth, history)
 ├── research/     Training notebooks, experiments, evaluation artifacts (never serving code)
+│   ├── FDMSE/    FDMSE-ISL extraction/training/stress-test notebooks (01–06)
+│   └── archive/  Historical artifacts kept for reference (early outputs/, stale doc copies)
 ├── models/       Model metadata (weights are gitignored and fetched at runtime)
 ├── data/         Dataset manifests; local signer reference clips (data/videos/ is gitignored)
+├── tools/        Avatar sign-clip authoring/verification scripts (dev tooling, not serving code)
 ├── docs/         Project documentation (start at docs/README.md)
+├── start.sh      Desktop dev launcher (opens two terminals; see below for headless)
 └── render.yaml   Render blueprint for the backend and its model disk
 ```
 
 Never committed: `.env` files, API keys and tokens, dataset archives and videos, model weights (`*.pt`, `*.pth`), `node_modules/`, `.venv/`.
+
+### Local-only assets (needed on a new laptop, never in Git)
+
+These are large or licensed files that live beside the repo. Copy them over
+with the repo (external drive/rsync) or re-obtain them as noted; the app
+still starts without them and reports the missing model honestly.
+
+| Path | What | How to get it on a new machine |
+|---|---|---|
+| `FDMSE-ISL.zip` (~30 GB) | FDMSE-ISL dataset archive | Re-download under the dataset licence, or copy from the old machine. Never commit or redistribute — see [CREDITS.md](CREDITS.md) |
+| `bundle.zip` | Word-model bundle (`model.pt` + configs) uploaded for Render's `SIGNSAGE_WORD_BUNDLE_URL` | Copy from the old machine, or re-export (notebook 02/06); see [DEPLOYMENT.md](docs/DEPLOYMENT.md) |
+| `staging_kaggle_results/` (~15 GB) | Kaggle training run outputs | Copy over if wanted; regenerable by re-running the Kaggle notebooks |
+| `backend/.venv/`, `frontend/node_modules/` | Installed dependencies | Recreate from `backend/requirements.txt` and `frontend/package-lock.json` (commands above) — do not copy |
+| `backend/.env`, `frontend/.env.local` | Local secrets/config | Recreate from `.env.example` files; ask the team for values, never commit them |
+| `graphify-out/` | Generated knowledge-graph cache | Optional; regenerable, safe to leave behind |
+| `data/videos/` | Private signer reference clips (gitignored) | Copy from the old machine if the avatar-clip work continues |
+
+Headless/SSH instead of `start.sh`: run the backend and frontend commands
+from **Getting started** in two separate tmux panes or terminals.
 
 ## Getting started
 
