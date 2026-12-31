@@ -110,6 +110,9 @@ class WordClassificationResult:
 class WordClassifierAdapter:
     """Single-process word classifier. Load once, reuse across requests."""
 
+    # This adapter's features do not use video aspect; FDMSEWordAdapter sets True.
+    supports_aspect = False
+
     def __init__(
         self,
         model: _WordNet,

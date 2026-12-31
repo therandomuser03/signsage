@@ -9,7 +9,7 @@ import pytest
 
 BUNDLE_DIR = os.environ.get(
     "SIGNSAGE_WORD_MODEL_DIR",
-    "/mnt/Drive-D/Codes/signsage/models/word_v3",
+    str(Path(__file__).resolve().parents[3] / "models" / "word_v3"),
 )
 
 
@@ -400,3 +400,83 @@ def test_compose_collapses_consecutive_duplicate_words(make_client):
     response = client.post("/api/v1/translation/compose", json={"words": ["hello", "hello", "help"]})
     assert response.status_code == 200
     assert response.json()["sentence"] == "Hello, help."
+
+
+def test_payload_aspect_parsing():
+    from app.api.routes.word_translation import _payload_aspect
+
+    assert _payload_aspect({"video_width": 1200, "video_height": 950}) == pytest.approx(1200 / 950)
+    assert _payload_aspect({}) is None
+    assert _payload_aspect({"video_width": 0, "video_height": 950}) is None
+    assert _payload_aspect({"video_width": "1200", "video_height": 950}) is None
+    assert _payload_aspect({"video_width": True, "video_height": 950}) is None
+
+
+@pytest.mark.skipif(not os.path.isdir(BUNDLE_DIR), reason="models/word_v3/ bundle not present")
+def test_word_route_forwards_video_aspect_to_adapter(make_client, monkeypatch):
+    from app.ml.word_classifier_adapter import WordClassificationResult
+
+    class _StubAdapter:
+        supports_aspect = True
+        labels = ["hello", "rest"]
+        confidence_threshold = 0.5
+        model_version = "stub-aspect"
+
+        def __init__(self):
+            self.seen_aspect = "unset"
+
+        def classify(self, landmarks, aspect=None):
+            self.seen_aspect = aspect
+            return WordClassificationResult(
+                label="hello", confidence=0.9,
+                top3=[{"label": "hello", "probability": 0.9}],
+                motion_energy=0.01, frames_with_hand=10, status="ok",
+                feature_ms=1.0, inference_ms=1.0,
+            )
+
+    stub = _StubAdapter()
+    monkeypatch.setattr(
+        "app.api.routes.word_translation._get_word_adapter", lambda settings: stub
+    )
+    client = make_client(word_mode_enabled="true", word_model_dir=BUNDLE_DIR)
+    payload = _payload()
+    payload["video_width"] = 1200
+    payload["video_height"] = 950
+    response = client.post("/api/v1/translation/word", json=payload)
+    assert response.status_code == 200
+    assert stub.seen_aspect == pytest.approx(1200 / 950)
+
+
+@pytest.mark.skipif(not os.path.isdir(BUNDLE_DIR), reason="models/word_v3/ bundle not present")
+def test_capabilities_label_describes_legacy_model(make_client):
+    client = make_client(word_mode_enabled="true", word_model_dir=BUNDLE_DIR)
+    caps = client.get("/api/v1/capabilities").json()
+    assert caps["word_recognition_enabled"] is True
+    assert caps["word_recognition_label"] == (
+        "sign-sequence to sentence interpretation (8 words plus a rest (no-sign) class), "
+        "adapted to one signer"
+    )
+
+
+def test_word_sequence_pipeline_forwards_aspect():
+    from types import SimpleNamespace
+
+    from app.ml.word_sequence import WordSequencePipeline
+
+    class _FakeWord:
+        supports_aspect = True
+        labels = ["hello", "rest"]
+        confidence_threshold = 0.5
+
+        def __init__(self):
+            self.aspect = "unset"
+
+        def classify(self, seg, aspect=None):
+            self.aspect = aspect
+            return SimpleNamespace(status="ok", label="hello", confidence=0.95)
+
+    fake = _FakeWord()
+    pipeline = WordSequencePipeline(fake, min_motion=0.0, min_confidence=0.5)
+    arr = np.random.default_rng(3).normal(size=(10, 543, 3)).astype(np.float32)
+    pipeline.transcribe(arr, min_motion=0.0, aspect=1.263)
+    assert fake.aspect == 1.263

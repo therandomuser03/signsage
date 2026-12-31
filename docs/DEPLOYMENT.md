@@ -67,7 +67,7 @@ Keep artifacts in a **private, versioned** store; Render downloads the chosen bu
    ```
 4. **Upload** to the private repo; copy the commit SHA and use the pinned URL
    `https://huggingface.co/USER/REPO/resolve/COMMIT_SHA/bundle-vN.zip?download=true`.
-5. **Configure Render:** set `SIGNSAGE_BUNDLE_URL`, `SIGNSAGE_BUNDLE_SHA256`, a **new** `SIGNSAGE_MODEL_BUNDLE_DIR` (for example `/models/signsage_bundle_v2`) and `SIGNSAGE_HF_TOKEN` (private repos). Keep the old directory until the new release is verified.
+5. **Configure Render:** set `SIGNSAGE_BUNDLE_URL`, `SIGNSAGE_BUNDLE_SHA256`, a **new** `SIGNSAGE_MODEL_BUNDLE_DIR` (for example `/tmp/signsage_bundle_v2`; must be writable by the non-root container user) and `SIGNSAGE_HF_TOKEN` (private repos). Keep the old directory until the new release is verified.
 6. **Deploy and verify** (§4).
 
 Do not overwrite a bundle in place: start-up skips the download when the configured directory already looks complete, even if the URL or checksum changed. **Roll back** by restoring the previous three values. Download uses a 300-second timeout; with no URL the app still starts and reports `model_bundle_found:false`.
@@ -83,7 +83,7 @@ The word model is **not** baked into the Docker image (the baked-in `backend/wor
 3. **Set in the Render dashboard:**
    - `SIGNSAGE_WORD_BUNDLE_URL` — pinned `resolve/COMMIT_SHA/bundle.zip?download=true` URL
    - `SIGNSAGE_WORD_BUNDLE_SHA256` — SHA-256 of the zip
-   - `SIGNSAGE_WORD_MODEL_DIR` — where to extract on disk (default `/srv/word_model`)
+   - `SIGNSAGE_WORD_MODEL_DIR` — where to extract on disk (Render: `/tmp/word_model`, set in `render.yaml`; must match the fetch script target and be writable by the non-root container user)
    - `SIGNSAGE_HF_TOKEN` — if the HF repo is private
 4. **Deploy.** `startCommand` now runs `scripts/fetch_word_bundle.sh` before the server starts. With no URL the server still starts and `/api/v1/capabilities` reports `word_recognition_enabled:false`.
 

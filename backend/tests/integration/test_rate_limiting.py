@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -9,7 +10,8 @@ import pytest
 from app.core.ratelimit import _LIMITERS
 
 BUNDLE_DIR = os.environ.get(
-    "SIGNSAGE_WORD_MODEL_DIR", "/mnt/Drive-D/Codes/signsage/models/word_v3"
+    "SIGNSAGE_WORD_MODEL_DIR",
+    str(Path(__file__).resolve().parents[3] / "models" / "word_v3"),
 )
 
 

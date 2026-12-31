@@ -3,9 +3,12 @@
 # Secrets and the bundle URL are set in the dashboard, never in this file.
 #
 # Model weights are NOT baked into the image: scripts/fetch_bundle.sh downloads
-# SIGNSAGE_BUNDLE_URL into the persistent disk at start (skipped when already
-# present). Without a bundle URL the server still starts and /api/v1/health
-# honestly reports model_bundle_found=false.
+# SIGNSAGE_BUNDLE_URL into /tmp at start (skipped when already present).
+# Both fetch scripts are non-fatal: a failed download/checksum logs an ERROR,
+# installs nothing, and the server still starts with the capability reported
+# unavailable (or the baked-in demo word model). /tmp is used because the
+# container runs as a non-root user that cannot write to a root-owned
+# persistent-disk mount; bundles are small and re-download on fresh instances.
 services:
   - type: web
     name: signsage-backend
@@ -15,13 +18,9 @@ services:
     healthCheckPath: /api/v1/health
     # Fetch model bundles, then serve. $PORT is injected by Render.
     startCommand: bash scripts/fetch_bundle.sh && bash scripts/fetch_word_bundle.sh && exec uvicorn app.main:app --host 0.0.0.0 --port $PORT
-    disk:
-      name: signsage-models
-      mountPath: /models
-      sizeGB: 2
     envVars:
       - key: SIGNSAGE_MODEL_BUNDLE_DIR
-        value: /models/signsage_deployment_bundle
+        value: /tmp/signsage_deployment_bundle
       - key: SIGNSAGE_MODEL_PROMOTED
         value: "false"
       - key: SIGNSAGE_DEVICE
@@ -56,9 +55,12 @@ services:
         sync: false
       - key: SIGNSAGE_WORD_BUNDLE_SHA256
         sync: false
-      # Overrides where the downloaded bundle lives on disk (default /srv/word_model).
+      # Where the downloaded word bundle lives. MUST match the extraction
+      # target of fetch_word_bundle.sh; /tmp is writable by the non-root
+      # container user (a /models path on a root-owned disk mount is not).
+      # Ephemeral: re-downloaded on fresh instances (~6 MB, seconds).
       - key: SIGNSAGE_WORD_MODEL_DIR
-        sync: false
+        value: /tmp/word_model
       # Optional: Supabase (auth/history), Groq/Ollama (avatar gloss, TTS).
       - key: SIGNSAGE_SUPABASE_URL
         sync: false

@@ -40,7 +40,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl \
 
 # Model weights are NOT baked into the image (they're ~100 MB and change per run).
 # Mount or download the promoted deployment bundle here at deploy time.
-ENV SIGNSAGE_MODEL_BUNDLE_DIR=/models/signsage_deployment_bundle \
+ENV SIGNSAGE_MODEL_BUNDLE_DIR=/tmp/signsage_deployment_bundle \
     SIGNSAGE_MODEL_PROMOTED=false
 
 RUN useradd --create-home --uid 10001 signsage

@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -12,7 +13,7 @@ from app.ml.isolated_words import FEATURE_DIM, FEATURE_VERSION, IsolatedWordNet
 
 
 REAL_BUNDLE = os.environ.get("SIGNSAGE_REAL_ISL_BUNDLE",
-                             "/mnt/D/Codes/signsage/backend/models/isl_bundle")
+                             str(Path(__file__).resolve().parents[2] / "models" / "isl_bundle"))
 
 
 def _bundle(path):

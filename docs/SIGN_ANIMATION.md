@@ -33,12 +33,12 @@ Sample layout: `(T, 75, 3)` float32 — pose 0–32, left-hand slot 33–53, rig
 
 The GLB (`signsage-human.glb`, MakeHuman rig, 164 joints, 0 animations) is **never swapped**; only poses change.
 
-> **To verify:** the 2026-11-17 workspace cleanup notes that a `tools/` directory was removed, while the scripts below live under `tools/`. Restore them (or note their new location here) before relying on the commands.
+The authoring scripts live in the root `tools/` directory (avatar/sign-clip tooling, not part of the running apps); the render check lives in `frontend/tools/`.
 
 ```bash
 python3 tools/build_sign_clips.py      # forward-kinematics check per sign + rebuild clips
 python3 tools/verify_clips.py          # FK error, pairwise DTW, left/right report
-python3 tools/render_verification.mjs  # headless renders (run from frontend/)
+node frontend/tools/render_verification.mjs  # headless renders
 python3 tools/render_landmarks.py && python3 tools/compose_side_by_side.py
 pytest tools/signlib/test_retarget.py
 ```

@@ -27,10 +27,10 @@ import numpy as np
 from pathlib import Path
 
 # Ensure backend is importable
-sys.path.insert(0, '/mnt/D/Codes/signsage/backend')
-import os
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(_REPO_ROOT / "backend"))
 # Also add the parent directory for some imports
-sys.path.insert(0, os.path.dirname('/mnt/D/Codes/signsage/backend'))
+sys.path.insert(0, str(_REPO_ROOT))
 
 from transformers import T5ForConditionalGeneration, AutoTokenizer
 import torch
@@ -48,7 +48,7 @@ def load_model():
     t5_model = T5ForConditionalGeneration.from_pretrained("t5-small")
     t5_model.eval()
 
-    pose_encoder_path = "/mnt/D/Codes/signsage/models/iSign_t5_small_motion/t5-small-motion/pose_encoder.pt"
+    pose_encoder_path = str(_REPO_ROOT / "models" / "iSign_t5_small_motion" / "t5-small-motion" / "pose_encoder.pt")
     pose_encoder_state = torch.load(pose_encoder_path, map_location="cpu")
 
     class PoseEncoder(torch.nn.Module):

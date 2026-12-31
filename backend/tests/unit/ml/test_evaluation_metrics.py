@@ -13,10 +13,13 @@ Covers:
 from __future__ import annotations
 import math
 import sys
+from pathlib import Path
+
 import pytest
 
-sys.path.insert(0, "/mnt/D/Codes/signsage/backend")
-sys.path.insert(0, "/mnt/D/Codes/signsage/research/experiments")
+_ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(_ROOT / "backend"))
+sys.path.insert(0, str(_ROOT / "research" / "experiments"))
 
 import evaluation_metrics as em
 

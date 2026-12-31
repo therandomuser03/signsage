@@ -57,16 +57,34 @@ def _word_model_version(settings: Settings) -> "str | None":
     return str(version) if isinstance(version, str) and version else None
 
 
+_LEGACY_WORD_LABEL = (
+    "sign-sequence to sentence interpretation (8 words plus a rest (no-sign) class), "
+    "adapted to one signer"
+)
+
+
+def _word_recognition_label(adapter) -> str:
+    """User-facing description built from the actually loaded model."""
+    from app.ml.fdmse_word_adapter import FDMSEWordAdapter
+
+    if isinstance(adapter, FDMSEWordAdapter):
+        return (
+            f"isolated-word recognition (FDMSE-ISL, {len(adapter.labels)} words) — "
+            "research feature, not validated on webcam"
+        )
+    return _LEGACY_WORD_LABEL
+
+
 def _resolve_word_capabilities(
     settings: Settings,
-) -> tuple[bool, Optional[str], Optional[str], Optional[list[str]], Optional[float]]:
+) -> tuple[bool, Optional[str], Optional[str], Optional[list[str]], Optional[float], str]:
     """Resolve word model capabilities.
-    Returns (word_recognition_enabled, unavailable_reason, model_version, vocabulary, threshold).
+    Returns (word_recognition_enabled, unavailable_reason, model_version, vocabulary, threshold, label).
     If word mode is enabled but the model bundle cannot be loaded, logs an ERROR with the resolved
     directory and the exception, and returns word_recognition_enabled=False.
     """
     if not settings.word_mode_enabled:
-        return False, "word_mode_disabled", None, None, None
+        return False, "word_mode_disabled", None, None, None, _LEGACY_WORD_LABEL
 
     model_dir = resolve_word_model_dir(settings)
     try:
@@ -78,6 +96,7 @@ def _resolve_word_capabilities(
             adapter.model_version,
             list(adapter.labels),
             float(adapter.confidence_threshold),
+            _word_recognition_label(adapter),
         )
     except Exception as exc:
         logger.error(
@@ -85,7 +104,7 @@ def _resolve_word_capabilities(
             model_dir,
             exc,
         )
-        return False, f"model_load_failed: {exc}", None, None, None
+        return False, f"model_load_failed: {exc}", None, None, None, _LEGACY_WORD_LABEL
 
 
 @router.get("/capabilities", response_model=CapabilitiesResponse)
@@ -112,6 +131,7 @@ def capabilities(settings: Settings = Depends(get_settings)) -> CapabilitiesResp
         word_version,
         word_vocab,
         word_threshold,
+        word_label,
     ) = _resolve_word_capabilities(settings)
     piper_ok, piper_reason = tts_service.piper_status(settings)
     return CapabilitiesResponse(
@@ -133,7 +153,7 @@ def capabilities(settings: Settings = Depends(get_settings)) -> CapabilitiesResp
         word_recognition_vocabulary=word_vocab,
         word_recognition_threshold=word_threshold,
         word_recognition_model_version=word_version,
-        word_recognition_label="sign-sequence to sentence interpretation (8 words plus a rest (no-sign) class), adapted to one signer",
+        word_recognition_label=word_label,
         tts_piper_available=piper_ok,
         tts_piper_reason=piper_reason,
     )

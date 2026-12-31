@@ -76,6 +76,10 @@ class FDMSEWordResult:
 class FDMSEWordAdapter:
     """Single-process classifier. Load once, reuse across requests."""
 
+    # classify() accepts the client-measured video aspect (width/height);
+    # routes check this flag instead of isinstance to stay decoupled.
+    supports_aspect = True
+
     def __init__(self, model: SignGRU, labels: list[str], device: torch.device, mean: np.ndarray,
                  std: np.ndarray, confidence_threshold: float, model_version: str, spec: dict,
                  extract_frames: int, default_aspect: float, signer_note: str = ""):

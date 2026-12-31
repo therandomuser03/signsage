@@ -13,11 +13,13 @@ This is an execution-only test. It does not evaluate translation quality.
 """
 
 import sys
+from pathlib import Path
+
 import numpy as np
 import torch
 
 # Ensure backend is importable
-sys.path.insert(0, '/mnt/D/Codes/signsage/backend')
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from transformers import T5ForConditionalGeneration, AutoTokenizer
 
@@ -43,9 +45,9 @@ def test_external_isign_t5_smoke():
     t5_model = T5ForConditionalGeneration.from_pretrained("t5-small")
     t5_model.eval()
 
-    pose_encoder_path = (
-        "/mnt/D/Codes/signsage/models/iSign_t5_small_motion/"
-        "t5-small-motion/pose_encoder.pt"
+    pose_encoder_path = str(
+        Path(__file__).resolve().parents[3]
+        / "models" / "iSign_t5_small_motion" / "t5-small-motion" / "pose_encoder.pt"
     )
     pose_encoder_state = torch.load(pose_encoder_path, map_location="cpu")
 
